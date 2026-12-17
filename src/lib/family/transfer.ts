@@ -1,35 +1,32 @@
 import { validateBackup, type BackupPhoto, type FamilyRecord, type LineageBackup } from "@/lib/family/backup";
-import { loadMail, saveMail } from "@/lib/family/mail";
-import { getPhotoBlob, putPhotoBlob } from "@/lib/family/photos";
+import { loadFamilyBackup, saveFamilyRecord } from "@/lib/family/family.functions";
+import { base64ToBlob, blobToBase64, getPhotoBlob, putPhotoBlob } from "@/lib/family/photos";
 import { useFamilyStore } from "@/lib/family/store";
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return blob.arrayBuffer().then((buffer) => {
-    const bytes = new Uint8Array(buffer);
-    let binary = "";
-    const size = 0x8000;
-    for (let index = 0; index < bytes.length; index += size) {
-      binary += String.fromCharCode(...bytes.subarray(index, index + size));
-    }
-    return btoa(binary);
-  });
+/**
+ * JSON backup and restore.
+ *
+ * A signed-in backup is built on the server from the shared record, so it
+ * contains every photo, whichever device added it. Signed out, the backup is
+ * built from this device (record plus cached image bytes).
+ *
+ * A restore replaces the record and saves it to the shared tree when signed in;
+ * the local copy is written first so the tree paints at once.
+ */
+
+export interface RestoreResult {
+  ok: true;
+  /** True when the restored record also reached the shared tree. */
+  saved: boolean;
 }
 
-function base64ToBlob(data: string): Blob {
-  const binary = atob(data);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return new Blob([bytes], { type: "image/jpeg" });
-}
-
-export async function buildBackup(includeMail: boolean): Promise<LineageBackup> {
+async function localBackup(): Promise<LineageBackup> {
   const state = useFamilyStore.getState();
   const photos: BackupPhoto[] = [];
   for (const photo of state.photos) {
-    const blob = await getPhotoBlob(photo.id);
+    const blob = await getPhotoBlob(photo.id).catch(() => undefined);
     photos.push({ ...photo, data: blob ? await blobToBase64(blob) : undefined });
   }
-  const mail = includeMail ? loadMail() : undefined;
   return {
     kind: "lineage-backup",
     version: 1,
@@ -41,20 +38,15 @@ export async function buildBackup(includeMail: boolean): Promise<LineageBackup> 
     events: state.events,
     honorees: state.honorees,
     photos,
-    mail: mail
-      ? {
-          enabled: mail.enabled,
-          to: mail.to,
-          leadDays: mail.leadDays,
-          host: mail.host,
-          port: mail.port,
-          secure: mail.secure,
-          user: mail.user,
-          password: mail.password,
-          from: mail.from,
-        }
-      : undefined,
   };
+}
+
+export async function buildBackup(): Promise<LineageBackup> {
+  try {
+    return await loadFamilyBackup();
+  } catch {
+    return localBackup();
+  }
 }
 
 export function downloadBackup(backup: LineageBackup): void {
@@ -70,7 +62,7 @@ export function downloadBackup(backup: LineageBackup): void {
 }
 
 export async function readBackupFile(file: File): Promise<{ ok: true; backup: LineageBackup } | { ok: false; error: string }> {
-  if (file.size > 32 * 1024 * 1024) return { ok: false, error: "That backup is larger than 32 MB." };
+  if (file.size > 64 * 1024 * 1024) return { ok: false, error: "That backup is larger than 64 MB." };
   let parsed: unknown;
   try {
     parsed = JSON.parse(await file.text());
@@ -80,15 +72,7 @@ export async function readBackupFile(file: File): Promise<{ ok: true; backup: Li
   return validateBackup(parsed);
 }
 
-export async function applyBackup(backup: LineageBackup, restoreMail: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    for (const photo of backup.photos) {
-      if (!photo.data) continue;
-      await putPhotoBlob(photo.id, base64ToBlob(photo.data));
-    }
-  } catch {
-    return { ok: false, error: "A photo in this backup could not be saved on this device." };
-  }
+export async function applyBackup(backup: LineageBackup): Promise<RestoreResult> {
   const record: FamilyRecord = {
     people: backup.people,
     contacts: backup.contacts,
@@ -98,7 +82,34 @@ export async function applyBackup(backup: LineageBackup, restoreMail: boolean): 
     honorees: backup.honorees,
     photos: backup.photos.map(({ data: _data, ...photo }) => photo),
   };
+
   useFamilyStore.getState().replaceRecord(record);
-  if (restoreMail && backup.mail) saveMail(backup.mail);
-  return { ok: true };
+
+  for (const photo of backup.photos) {
+    if (!photo.data) continue;
+    try {
+      await putPhotoBlob(photo.id, base64ToBlob(photo.data));
+    } catch {
+      // The cache is optional; the account copy carries the photo.
+    }
+  }
+
+  try {
+    const result = await saveFamilyRecord({
+      data: {
+        record: {
+          people: record.people,
+          contacts: record.contacts,
+          links: record.links,
+          unions: record.unions,
+          events: record.events,
+          honorees: record.honorees,
+        },
+        photos: backup.photos.map((photo) => ({ ...photo })),
+      },
+    });
+    return { ok: true, saved: result.ok };
+  } catch {
+    return { ok: true, saved: false };
+  }
 }

@@ -1,3 +1,15 @@
+import { getBearerToken } from "@/lib/auth/client";
+import { MAX_PHOTO_BYTES, MAX_PHOTO_LABEL, MAX_PHOTO_UPLOAD_BYTES } from "@/lib/family/limits";
+
+/**
+ * Photo helpers for the browser.
+ *
+ * The account in the database is now the source of truth; the browser keeps
+ * IndexedDB (`lineage-photos`) as a CACHE only, so a photo shows at once after an
+ * upload and still paints when the device is offline. Image bytes are served by
+ * `/api/family/photo/<id>`.
+ */
+
 const DB_NAME = "lineage-photos";
 const STORE = "blobs";
 const urls = new Map<string, string>();
@@ -15,7 +27,9 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+/** Put image bytes in the local cache (not the record). */
 export async function putPhotoBlob(id: string, blob: Blob): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -29,6 +43,7 @@ export async function putPhotoBlob(id: string, blob: Blob): Promise<void> {
   urls.set(id, URL.createObjectURL(blob));
 }
 
+/** Read cached image bytes, or `undefined` when this device has none. */
 export async function getPhotoBlob(id: string): Promise<Blob | undefined> {
   if (typeof indexedDB === "undefined") return undefined;
   const db = await openDb();
@@ -42,6 +57,7 @@ export async function getPhotoBlob(id: string): Promise<Blob | undefined> {
   return blob;
 }
 
+/** Drop cached image bytes. */
 export async function forgetPhotos(ids: string[]): Promise<void> {
   for (const id of ids) {
     const url = urls.get(id);
@@ -60,7 +76,7 @@ export async function forgetPhotos(ids: string[]): Promise<void> {
     });
     db.close();
   } catch {
-    // The portrait is already gone from the record.
+    // The cache is optional; the account copy is the source of truth.
   }
 }
 
@@ -68,31 +84,23 @@ export function cachedPhotoUrl(id: string): string | undefined {
   return urls.get(id);
 }
 
-const pending = new Map<string, Promise<string | undefined>>();
-
-export function photoUrl(id: string): Promise<string | undefined> {
-  const cached = urls.get(id);
-  if (cached) return Promise.resolve(cached);
-  const existing = pending.get(id);
-  if (existing) return existing;
-  const job = getPhotoBlob(id)
-    .then((blob) => {
-      pending.delete(id);
-      if (!blob) return undefined;
-      const again = urls.get(id);
-      if (again) return again;
-      const url = URL.createObjectURL(blob);
-      urls.set(id, url);
-      return url;
-    })
-    .catch((error: unknown) => {
-      pending.delete(id);
-      throw error;
-    });
-  pending.set(id, job);
-  return job;
+/**
+ * Address of a photo on this server. In the live preview the session rides a
+ * bearer token, so it is added to the query string (an `<img>` request sends no
+ * cookie there).
+ */
+export function serverPhotoUrl(id: string): string {
+  const token = getBearerToken();
+  const base = `/api/family/photo/${encodeURIComponent(id)}`;
+  return token ? `${base}?t=${encodeURIComponent(token)}` : base;
 }
 
+/** A usable image address: the local cache first, then the server. */
+export function photoUrl(id: string): Promise<string | undefined> {
+  return Promise.resolve(cachedPhotoUrl(id) ?? serverPhotoUrl(id));
+}
+
+/** Shrink a chosen file to a JPEG of at most 1280 px on its long side. */
 export async function compressImage(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const max = 1280;
@@ -116,12 +124,39 @@ export async function compressImage(file: File): Promise<Blob> {
 
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+/** Reasons the chosen file cannot be used, or `null` when it is fine. */
 export function photoFileError(file: File): string | null {
   const named = /\.(jpe?g|png|webp)$/i.test(file.name);
   if (file.type && !ALLOWED.has(file.type) && !named) {
     return "Use a JPEG, PNG, or WebP photo.";
   }
   if (!file.type && !named) return "Use a JPEG, PNG, or WebP photo.";
-  if (file.size > 5 * 1024 * 1024) return "Photos must be 5 MB or smaller.";
+  if (file.size > MAX_PHOTO_UPLOAD_BYTES) return "Use a photo 12 MB or smaller.";
   return null;
+}
+
+/** True when the prepared image is over the stored size cap. */
+export function tooLargePhoto(blob: Blob): boolean {
+  return blob.size > MAX_PHOTO_BYTES;
+}
+
+export const PHOTO_SIZE_NOTE = `JPEG, PNG, or WebP, saved up to ${MAX_PHOTO_LABEL}`;
+
+export async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const size = 0x8000;
+  for (let index = 0; index < bytes.length; index += size) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + size));
+  }
+  return btoa(binary);
+}
+
+export function base64ToBlob(data: string): Blob {
+  const body = data.includes(",") ? data.slice(data.indexOf(",") + 1) : data;
+  const binary = atob(body);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: "image/jpeg" });
 }

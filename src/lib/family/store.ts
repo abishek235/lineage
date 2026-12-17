@@ -8,7 +8,14 @@ import {
   validateUnion,
   validateUnionDates,
 } from "@/lib/family/links";
-import { forgetPhotos, compressImage, photoFileError, putPhotoBlob } from "@/lib/family/photos";
+import { MAX_PHOTO_LABEL } from "@/lib/family/limits";
+import {
+  forgetPhotos,
+  compressImage,
+  photoFileError,
+  putPhotoBlob,
+  tooLargePhoto,
+} from "@/lib/family/photos";
 import { seedContacts, seedEvents, seedHonorees, seedLinks, seedPeople, seedUnions } from "@/lib/family/seed";
 import type {
   ActionResult,
@@ -322,13 +329,14 @@ export const useFamilyStore = create<FamilyState>()(
         if (target.eventId && !get().events.some((event) => event.id === target.eventId)) {
           return { ok: false, error: "That occasion is no longer in the record." };
         }
-        const owned = get().photos.filter((photo) => samePhotoTarget(photo, target));
-        if (owned.length >= 5) return { ok: false, error: "Five photos is the limit." };
         let blob: Blob;
         try {
           blob = await compressImage(file);
         } catch {
           return { ok: false, error: "That photo could not be prepared." };
+        }
+        if (tooLargePhoto(blob)) {
+          return { ok: false, error: `That photo is still larger than ${MAX_PHOTO_LABEL}. Use a smaller one.` };
         }
         if (target.personId && !get().people.some((person) => person.id === target.personId)) {
           return { ok: false, error: "That person is no longer in the record." };
@@ -340,12 +348,12 @@ export const useFamilyStore = create<FamilyState>()(
           return { ok: false, error: "That occasion is no longer in the record." };
         }
         const still = get().photos.filter((photo) => samePhotoTarget(photo, target));
-        if (still.length >= 5) return { ok: false, error: "Five photos is the limit." };
         const id = uid();
         try {
+          // Cache the bytes for instant paint; the account is the source of truth.
           await putPhotoBlob(id, blob);
         } catch {
-          return { ok: false, error: "That photo could not be saved on this device." };
+          // A cache miss only means the image loads from the server instead.
         }
         const photo: Photo = {
           id,

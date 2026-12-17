@@ -1,57 +1,5 @@
-import { upcomingItems, type UpcomingItem } from "@/lib/family/occasions";
-import { todayIso } from "@/lib/family/occasions";
+import { todayIso, upcomingItems, type UpcomingItem } from "@/lib/family/occasions";
 import type { CulturalEvent, EventHonoree, Person, Union } from "@/lib/family/types";
-
-export interface MailSettings {
-  enabled: boolean;
-  to: string;
-  leadDays: number;
-  host: string;
-  port: number;
-  secure: boolean;
-  user: string;
-  password: string;
-  from: string;
-  lastSentOn?: string;
-  lastDigest?: string;
-}
-
-export const defaultMail: MailSettings = {
-  enabled: false,
-  to: "",
-  leadDays: 7,
-  host: "",
-  port: 587,
-  secure: false,
-  user: "",
-  password: "",
-  from: "",
-};
-
-const KEY = "lineage-mail-v1";
-
-export function loadMail(): MailSettings {
-  if (typeof localStorage === "undefined") return defaultMail;
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultMail;
-    const parsed = JSON.parse(raw) as Partial<MailSettings>;
-    const lead = Number(parsed.leadDays);
-    const port = Number(parsed.port);
-    return {
-      ...defaultMail,
-      ...parsed,
-      leadDays: Number.isInteger(lead) && lead >= 0 && lead <= 60 ? lead : defaultMail.leadDays,
-      port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : defaultMail.port,
-    };
-  } catch {
-    return defaultMail;
-  }
-}
-
-export function saveMail(settings: MailSettings): void {
-  localStorage.setItem(KEY, JSON.stringify(settings));
-}
 
 export function zonedNow(timeZone: string, now = new Date()): { date: string; minutes: number } | null {
   try {
@@ -80,6 +28,10 @@ export function zonedNow(timeZone: string, now = new Date()): { date: string; mi
 
 export function isValidTimeZone(timeZone: string): boolean {
   return zonedNow(timeZone) !== null;
+}
+
+export function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 export function isSendTime(value: string): boolean {
@@ -144,30 +96,4 @@ export function reminderText(items: UpcomingItem[]): { subject: string; text: st
     subject: count === 1 ? "Lineage · 1 reminder" : `Lineage · ${count} reminders`,
     text: `Coming up in the family record.\n\n${lines.join("\n\n")}`,
   };
-}
-
-export interface MailStatus {
-  tone: "idle" | "sent" | "error";
-  text: string;
-}
-
-let status: MailStatus = { tone: "idle", text: "" };
-const listeners = new Set<() => void>();
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
-
-export function setMailStatus(next: MailStatus): void {
-  status = next;
-  emit();
-}
-
-export function getMailStatus(): MailStatus {
-  return status;
-}
-
-export function subscribeMail(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }
