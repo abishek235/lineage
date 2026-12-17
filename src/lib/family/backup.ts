@@ -7,7 +7,6 @@ import type {
   Photo,
   Union,
 } from "@/lib/family/types";
-import type { MailSettings } from "@/lib/family/mail";
 
 export interface FamilyRecord {
   people: Person[];
@@ -28,7 +27,6 @@ export interface LineageBackup extends FamilyRecord {
   version: 1;
   exportedAt: string;
   photos: BackupPhoto[];
-  mail?: MailSettings;
 }
 
 const genders = new Set(["MALE", "FEMALE", "OTHER"]);
@@ -198,7 +196,8 @@ export function validateBackup(value: unknown): { ok: true; backup: LineageBacku
           ? { eventId }
           : null;
     if (!owner) continue;
-    const data = typeof row?.data === "string" && row.data.length > 0 && row.data.length < 2_000_000 ? row.data : undefined;
+    const dataMax = Math.ceil((2 * 1024 * 1024) / 3) * 4 + 8;
+    const data = typeof row?.data === "string" && row.data.length > 0 && row.data.length <= dataMax ? row.data : undefined;
     photos.push({
       id: photoId,
       caption: text(row?.caption, 120),
@@ -207,23 +206,7 @@ export function validateBackup(value: unknown): { ok: true; backup: LineageBacku
       createdAt: text(row?.createdAt, 40) ?? new Date().toISOString(),
       data,
     });
-    if (photos.length > 80) return { ok: false, error: "This backup has too many photos." };
-  }
-
-  let mail: MailSettings | undefined;
-  const mailRow = record(body.mail);
-  if (mailRow && text(mailRow.to, 120) && text(mailRow.host, 200)) {
-    mail = {
-      enabled: mailRow.enabled === true,
-      to: text(mailRow.to, 120) ?? "",
-      leadDays: clampLead(mailRow.leadDays),
-      host: text(mailRow.host, 200) ?? "",
-      port: clampPort(mailRow.port),
-      secure: mailRow.secure === true,
-      user: text(mailRow.user, 200) ?? "",
-      password: text(mailRow.password, 200) ?? "",
-      from: text(mailRow.from, 200) ?? "",
-    };
+    if (photos.length > 500) return { ok: false, error: "This backup has too many photos." };
   }
 
   return {
@@ -239,19 +222,6 @@ export function validateBackup(value: unknown): { ok: true; backup: LineageBacku
       events,
       honorees,
       photos,
-      mail,
     },
   };
-}
-
-function clampLead(value: unknown): number {
-  const lead = Number(value);
-  if (!Number.isInteger(lead) || lead < 0 || lead > 60) return 7;
-  return lead;
-}
-
-function clampPort(value: unknown): number {
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return 587;
-  return port;
 }
