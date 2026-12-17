@@ -1,22 +1,78 @@
-# ReCasaOS / CasaOS: App Store → Custom Install → Import Docker Compose.
+# Lineage for ReCasaOS / CasaOS and Docker.
+# Prebuilt multi-arch image: ghcr.io/abishek235/lineage:latest (amd64 and arm64).
 # Before the first start, set BETTER_AUTH_SECRET and BETTER_AUTH_URL.
+# The container stops with a clear message until both are set.
+# BETTER_AUTH_SECRET must be a random string of at least 32 characters.
 # BETTER_AUTH_URL must be the exact address you open in the browser,
-# for example http://192.168.1.20:3000
+# for example http://192.168.1.20:3000 (plain HTTP uses plain cookies) or
+# https://tree.example.com (HTTPS uses Secure __Host- cookies).
+# Do not use localhost or 127.0.0.1; sign-in will fail from other devices.
+# Cookie mode follows BETTER_AUTH_URL automatically. Set AUTH_COOKIE_SECURE to
+# "true" or "false" to force a mode.
+name: lineage
+
 services:
   family-tree:
-    build: .
-    image: ${LINEAGE_IMAGE:-lineage:local}
+    image: ghcr.io/abishek235/lineage:latest
     ports:
       - "3000:3000"
     environment:
-      HOST: "0.0.0.0"
-      PORT: "3000"
-      PGLITE_DATA_DIR: /app/data
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-with-a-long-random-string}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://127.0.0.1:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-}
     volumes:
       - lineage-data:/app/data
     restart: unless-stopped
+    x-casaos:
+      envs:
+        - container: BETTER_AUTH_SECRET
+          description:
+            en_US: "Required. Random string of at least 32 characters used to sign in. The app will not start until this is set. Example: openssl rand -hex 32"
+        - container: BETTER_AUTH_URL
+          description:
+            en_US: "Required. Exact address you open in the browser, for example http://192.168.1.20:3000 or https://tree.example.com. Do not use localhost or 127.0.0.1."
+        - container: AUTH_COOKIE_SECURE
+          description:
+            en_US: "Optional. Set to true or false to force secure cookies. Leave empty to follow BETTER_AUTH_URL."
+      ports:
+        - container: "3000"
+          description:
+            en_US: "Lineage web interface."
+      volumes:
+        - container: /app/data
+          description:
+            en_US: "Data folder for the family tree database, accounts, photos, mail settings, and reminder settings. Stored in the lineage-data volume."
 
 volumes:
   lineage-data:
+
+x-casaos:
+  id: com.abishek235.lineage
+  main: family-tree
+  index: /
+  port_map: "3000"
+  scheme: http
+  icon: https://raw.githubusercontent.com/abishek235/lineage/main/public/icon.png
+  title:
+    en_US: Lineage
+  tagline:
+    en_US: One shared family tree for the whole family
+  description:
+    en_US: |
+      Lineage is a private family tree app for your home server. All family accounts share one tree. Add people, photos, events, and reminders from any phone or computer. The first account creates the admin login at /setup; the admin adds family accounts at /admin. Reminders are sent by the server when SMTP is set. Your data stays in the mounted /app/data folder.
+  author: abishek235
+  developer: abishek235
+  category: Productivity
+  architectures:
+    - amd64
+    - arm64
+  version: "1.1.0"
+  update_at: "2026-12-17"
+  release_notes:
+    en_US: "Prebuilt multi-arch image for amd64 and arm64. Adds email and password sign-in, one shared family tree, server-side reminder sending, and CasaOS app details."
+  website: https://github.com/abishek235/lineage
+  repo: https://github.com/abishek235/lineage
+  support: https://github.com/abishek235/lineage/issues
+  tips:
+    before_install:
+      en_US: "Set BETTER_AUTH_SECRET to a random string of at least 32 characters (for example: openssl rand -hex 32). Set BETTER_AUTH_URL to the exact address you open in the browser, for example http://192.168.1.20:3000. Do not use localhost. After install, open /setup to create the first admin account."
