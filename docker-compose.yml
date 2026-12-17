@@ -1,5 +1,5 @@
 # Lineage for ReCasaOS / CasaOS and Docker.
-# Prebuilt multi-arch image: ghcr.io/abishek235/lineage:latest (amd64 and arm64).
+# Prebuilt multi-arch image: ghcr.io/abishek235/lineage-app:latest (amd64 and arm64).
 # Before the first start, set BETTER_AUTH_SECRET and BETTER_AUTH_URL.
 # The container stops with a clear message until both are set.
 # BETTER_AUTH_SECRET must be a random string of at least 32 characters.
@@ -13,7 +13,7 @@ name: lineage
 
 services:
   family-tree:
-    image: ghcr.io/abishek235/lineage:latest
+    image: ghcr.io/abishek235/lineage-app:latest
     ports:
       - "3000:3000"
     environment:
