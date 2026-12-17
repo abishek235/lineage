@@ -43,6 +43,16 @@ function pgliteBootstrapPlugin(): Plugin {
         if (typeof mod.ensureDbReady === "function") {
           await mod.ensureDbReady();
         }
+        // Start the server-side reminder checker in dev too. Production starts
+        // it from server/plugins/reminder-scheduler.ts (Nitro).
+        try {
+          const scheduler = (await server.ssrLoadModule(
+            "/src/lib/family/reminder-scheduler.server.ts",
+          )) as { startReminderScheduler?: () => void };
+          scheduler.startReminderScheduler?.();
+        } catch (err) {
+          console.error("[app-builder] reminder scheduler failed to start:", err);
+        }
       } catch (err) {
         console.error("[app-builder] DB bootstrap failed:", err);
         throw err;

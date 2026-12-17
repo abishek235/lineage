@@ -4,7 +4,7 @@ import { Monogram } from "@/components/monogram";
 import { Button, buttonClass } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/field";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { cachedPhotoUrl, photoUrl } from "@/lib/family/photos";
+import { PHOTO_SIZE_NOTE, cachedPhotoUrl, photoUrl } from "@/lib/family/photos";
 import { useFamilyStore } from "@/lib/family/store";
 import { cn } from "@/lib/utils";
 
@@ -45,11 +45,15 @@ export function Portrait({
   className?: string;
 }) {
   const src = usePhotoSrc(photoId);
-  if (!src) return <Monogram initials={initials} className={className} />;
+  const [failedId, setFailedId] = useState<string | null>(null);
+  if (!src || (photoId != null && failedId === photoId)) {
+    return <Monogram initials={initials} className={className} />;
+  }
   return (
     <img
       src={src}
       alt=""
+      onError={() => setFailedId(photoId ?? null)}
       className={cn("size-11 shrink-0 rounded-full object-cover", className)}
     />
   );
@@ -111,13 +115,13 @@ export function PhotoGallery({
         />
         <Button
           variant="secondary"
-          disabled={busy || owned.length >= 5}
+          disabled={busy}
           onClick={() => inputRef.current?.click()}
         >
           {busy ? "Adding…" : "Add photo"}
         </Button>
         <p className="text-sm text-muted">
-          {owned.length} of 5 · JPEG, PNG, or WebP, up to 5 MB
+          {owned.length === 1 ? "1 photo" : `${owned.length} photos`} · {PHOTO_SIZE_NOTE}
         </p>
       </div>
       {error ? <p className="mt-2 text-sm text-accent-strong">{error}</p> : null}
@@ -170,7 +174,7 @@ export function PhotoGallery({
           if (!next) setPendingDelete(null);
         }}
         title="Delete this photo?"
-        body="It is removed from this device. The person and the rest of the record stay."
+        body="It is removed from the record and from your account. The person and the rest of the record stay."
         confirmLabel="Delete photo"
         onConfirm={() => {
           if (pendingDelete) deletePhoto(pendingDelete);
@@ -192,17 +196,23 @@ function PhotoTile({
   onOpen: () => void;
 }) {
   const src = usePhotoSrc(photoId);
+  const [failed, setFailed] = useState(false);
   return (
     <button
       type="button"
       onClick={onOpen}
       className="silk-card block aspect-square w-full overflow-hidden rounded-xl border border-line bg-accent-soft"
     >
-      {src ? (
-        <img src={src} alt={caption || "Family photo"} className="h-full w-full object-cover" />
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={caption || "Family photo"}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
       ) : (
         <span className="grid h-full place-items-center px-3 text-center text-sm text-muted">
-          Photo unavailable on this device
+          Photo unavailable
         </span>
       )}
     </button>
@@ -219,6 +229,7 @@ function Lightbox({
   onClose: () => void;
 }) {
   const src = usePhotoSrc(photoId);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -231,10 +242,10 @@ function Lightbox({
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={caption || "Photo"}>
       <button type="button" className="absolute inset-0" aria-label="Close photo" onClick={onClose} />
       <div className="relative z-10 max-w-full">
-        {src ? (
-          <img src={src} alt={caption || "Family photo"} />
+        {src && !failed ? (
+          <img src={src} alt={caption || "Family photo"} onError={() => setFailed(true)} />
         ) : (
-          <p className="rounded-xl bg-surface px-6 py-8 text-sm text-muted">Photo unavailable on this device</p>
+          <p className="rounded-xl bg-surface px-6 py-8 text-sm text-muted">Photo unavailable</p>
         )}
         {caption ? (
           <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-center text-sm text-ink">{caption}</p>

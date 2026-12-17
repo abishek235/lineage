@@ -51,7 +51,7 @@ function RecordPage() {
     setBusy(true);
     setMessage("");
     try {
-      downloadBackup(await buildBackup(false));
+      downloadBackup(await buildBackup());
       setMessage("Backup downloaded.");
     } catch {
       setMessage("The backup could not be prepared.");
@@ -73,10 +73,14 @@ function RecordPage() {
   async function confirmImport() {
     if (!pending) return;
     setBusy(true);
-    const result = await applyBackup(pending, false);
+    const result = await applyBackup(pending);
     setBusy(false);
     setPending(null);
-    setMessage(result.ok ? "Backup restored on this device." : result.error);
+    setMessage(
+      result.saved
+        ? "Backup restored and saved to the shared tree."
+        : "Backup restored on this device. Sign in to save it to the shared tree.",
+    );
   }
 
   function update<K extends keyof ReminderPrefs>(key: K, value: ReminderPrefs[K]) {
@@ -142,14 +146,14 @@ function RecordPage() {
         <div>
           <h1 className="font-display text-3xl tracking-tight">Record</h1>
           <p className="mt-2 max-w-xl text-pretty text-muted">
-            Keep a copy of the family. Each signed-in person chooses when their reminder email arrives.
+            Keep a copy of the family. Signed in, the record and its photos are saved to the shared family tree. Each signed-in person chooses when their reminder email arrives. The server sends reminders, so they arrive even when the app is closed.
           </p>
         </div>
 
         <section className="silk-card rounded-xl border border-line bg-surface p-4 md:p-5">
           <h2 className="font-display text-xl">Backup</h2>
           <p className="mt-2 text-sm text-pretty text-muted">
-            {people.length} people · {photos.length} photos. The file includes names, dates, contacts, and photos. It does not include the mail server password.
+            {people.length} people · {photos.length} photos. The file includes names, dates, contacts, and photos. It is built from the shared tree when you are signed in. It does not include the mail server settings.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void onExport()}>

@@ -16,8 +16,10 @@ import { Route as KinshipRouteImport } from './routes/kinship'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OccasionsRouteImport } from './routes/occasions'
 import { Route as RecordRouteImport } from './routes/record'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as PeoplePersonIdRouteImport } from './routes/people/$personId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiFamilyPhotoPhotoIdRouteImport } from './routes/api/family/photo/$photoId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -54,6 +56,11 @@ const RecordRoute = RecordRouteImport.update({
   path: '/record',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PeoplePersonIdRoute = PeoplePersonIdRouteImport.update({
   id: '/people/$personId',
   path: '/people/$personId',
@@ -62,6 +69,11 @@ const PeoplePersonIdRoute = PeoplePersonIdRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFamilyPhotoPhotoIdRoute = ApiFamilyPhotoPhotoIdRouteImport.update({
+  id: '/api/family/photo/$photoId',
+  path: '/api/family/photo/$photoId',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -73,8 +85,10 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/occasions': typeof OccasionsRoute
   '/record': typeof RecordRoute
+  '/setup': typeof SetupRoute
   '/people/$personId': typeof PeoplePersonIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/family/photo/$photoId': typeof ApiFamilyPhotoPhotoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -84,8 +98,10 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/occasions': typeof OccasionsRoute
   '/record': typeof RecordRoute
+  '/setup': typeof SetupRoute
   '/people/$personId': typeof PeoplePersonIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/family/photo/$photoId': typeof ApiFamilyPhotoPhotoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -96,8 +112,10 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/occasions': typeof OccasionsRoute
   '/record': typeof RecordRoute
+  '/setup': typeof SetupRoute
   '/people/$personId': typeof PeoplePersonIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/family/photo/$photoId': typeof ApiFamilyPhotoPhotoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -109,8 +127,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/occasions'
     | '/record'
+    | '/setup'
     | '/people/$personId'
     | '/api/auth/$'
+    | '/api/family/photo/$photoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -120,8 +140,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/occasions'
     | '/record'
+    | '/setup'
     | '/people/$personId'
     | '/api/auth/$'
+    | '/api/family/photo/$photoId'
   id:
     | '__root__'
     | '/'
@@ -131,8 +153,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/occasions'
     | '/record'
+    | '/setup'
     | '/people/$personId'
     | '/api/auth/$'
+    | '/api/family/photo/$photoId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -143,8 +167,10 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OccasionsRoute: typeof OccasionsRoute
   RecordRoute: typeof RecordRoute
+  SetupRoute: typeof SetupRoute
   PeoplePersonIdRoute: typeof PeoplePersonIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiFamilyPhotoPhotoIdRoute: typeof ApiFamilyPhotoPhotoIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -198,6 +224,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/people/$personId': {
       id: '/people/$personId'
       path: '/people/$personId'
@@ -212,6 +245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/family/photo/$photoId': {
+      id: '/api/family/photo/$photoId'
+      path: '/api/family/photo/$photoId'
+      fullPath: '/api/family/photo/$photoId'
+      preLoaderRoute: typeof ApiFamilyPhotoPhotoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -223,8 +263,10 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OccasionsRoute: OccasionsRoute,
   RecordRoute: RecordRoute,
+  SetupRoute: SetupRoute,
   PeoplePersonIdRoute: PeoplePersonIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiFamilyPhotoPhotoIdRoute: ApiFamilyPhotoPhotoIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

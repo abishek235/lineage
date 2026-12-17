@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Archive, CalendarDays, Plus, Route, Users, Waypoints } from "lucide-react";
 import { Mark } from "@/components/monogram";
 import { PersonDialog } from "@/components/person-dialog";
-import { ReminderRunner } from "@/components/reminder-runner";
 import { RestoreDialog } from "@/components/restore-dialog";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { UserButton } from "@/lib/auth/gates";
@@ -11,6 +10,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMyReminder } from "@/lib/family/mail.functions";
 import { Button, buttonClass } from "@/components/ui/button";
 import { useEditor } from "@/lib/family/editor";
+import { useFamilySaveState } from "@/lib/family/sync";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -70,6 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </header>
+      <SaveNotice />
       <main id="main" className="relative min-h-0 flex-1">
         {children}
       </main>
@@ -93,9 +94,41 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <PersonDialog />
       <RestoreDialog />
-      <ReminderRunner />
     </div>
   );
+}
+
+/**
+ * A thin strip under the header. It is the app's statement about saving: with no
+ * account, changes are local only; after a failed save, the local copy is all
+ * there is. With a working account it stays out of the way.
+ */
+function SaveNotice() {
+  const state = useFamilySaveState();
+  const { user, isPending } = useCurrentUserState();
+
+  if (isPending) return null;
+
+  if (!user) {
+    return (
+      <div className="z-20 shrink-0 border-b border-line bg-accent-soft px-3 py-2 text-center text-xs text-accent-strong md:px-5">
+        You are not signed in. Changes stay on this device and are not saved to your account.{" "}
+        <Link to="/login" className="font-medium underline">
+          Sign in to save
+        </Link>
+      </div>
+    );
+  }
+
+  if (state === "error") {
+    return (
+      <div className="z-20 shrink-0 border-b border-line bg-accent-soft px-3 py-2 text-center text-xs text-accent-strong md:px-5">
+        Your last change could not be saved to your account. It is on this device only. Try again in a moment.
+      </div>
+    );
+  }
+
+  return null;
 }
 
 function AuthSlot() {

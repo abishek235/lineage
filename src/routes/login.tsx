@@ -1,19 +1,22 @@
 import { useState } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Pane } from "@/components/shell";
 import { buttonClass } from "@/components/ui/button";
 import { Field, controlClass } from "@/components/ui/field";
-import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
+import { authClient, rememberSessionToken } from "@/lib/auth/client";
+import { getSetupState } from "@/lib/auth/setup.functions";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in · Lineage" }] }),
+  loader: async () => {
+    const { needsSetup } = await getSetupState();
+    if (needsSetup) throw redirect({ to: "/setup" });
+  },
   component: LoginPage,
 });
 
 function LoginPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,95 +28,63 @@ function LoginPage() {
       setError("Enter a valid email.");
       return;
     }
-    if (password.length < 8) {
-      setError("Use at least 8 characters.");
-      return;
-    }
-    if (mode === "up" && name.trim().length < 2) {
-      setError("Enter your name.");
+    if (!password) {
+      setError("Enter your password.");
       return;
     }
     setBusy(true);
-    const result =
-      mode === "up"
-        ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
-        : await authClient.signIn.email({ email: email.trim(), password });
+    const result = await authClient.signIn.email({ email: email.trim(), password });
     setBusy(false);
     if (result.error) {
-      setError(result.error.message || (mode === "up" ? "Could not create the account." : "That email or password was not accepted."));
+      setError(result.error.message || "That email or password was not accepted.");
       return;
     }
+    // Preview panels embed the app, so the cookie may not come back on the next
+    // request — keep the returned session token as a bearer for that case.
+    rememberSessionToken(result.data?.token);
     await navigate({ to: "/" });
   }
 
   return (
-    <Pane>
-      <div className="mx-auto grid w-full max-w-md gap-4">
+    <Pane className="flex flex-col">
+      <div className="m-auto grid w-full max-w-md gap-5">
         <div>
-          <h1 className="font-display text-3xl tracking-tight">{mode === "up" ? "Create an account" : "Sign in"}</h1>
+          <h1 className="font-display text-3xl tracking-tight">Welcome to Lineage</h1>
           <p className="mt-2 text-sm text-pretty text-muted">
-            Each person keeps their own reminder time. An admin sets up the shared mailbox.
+            Sign in to open the family tree. Each person keeps their own reminder time; an admin
+            sets up the shared mailbox.
           </p>
         </div>
-        {authEnabled ? (
-          <div className="silk-card grid gap-3 rounded-xl border border-line bg-surface p-4">
-            {GROK_PROVIDERS.map((provider) => (
-              <button
-                key={provider.providerId}
-                type="button"
-                className={buttonClass("secondary")}
-                onClick={() => signIn(provider.providerId, { callbackURL: "/" })}
-              >
-                Continue with {provider.label}
-              </button>
-            ))}
-            <p className="text-center text-xs text-muted">or with email</p>
-            <form
-              className="grid gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-            >
-              {mode === "up" ? (
-                <Field label="Name">
-                  <input className={controlClass} value={name} onChange={(event) => setName(event.target.value)} />
-                </Field>
-              ) : null}
-              <Field label="Email">
-                <input className={controlClass} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-              </Field>
-              <Field label="Password" hint={mode === "up" ? "At least 8 characters." : undefined}>
-                <input
-                  className={controlClass}
-                  type="password"
-                  autoComplete={mode === "up" ? "new-password" : "current-password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </Field>
-              {error ? <p className="text-sm text-accent-strong">{error}</p> : null}
-              <button type="submit" className={buttonClass()} disabled={busy}>
-                {mode === "up" ? "Create account" : "Sign in"}
-              </button>
-            </form>
-            <button
-              type="button"
-              className="text-sm text-accent-strong"
-              onClick={() => {
-                setMode((current) => (current === "in" ? "up" : "in"));
-                setError("");
-              }}
-            >
-              {mode === "up" ? "Already have an account? Sign in" : "New here? Create an account"}
-            </button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted">Sign-in is disabled.</p>
-        )}
-        <Link to="/" className="text-sm text-muted">
-          Back to the tree
-        </Link>
+        <form
+          className="silk-card grid gap-4 rounded-xl border border-line bg-surface p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <Field label="Email">
+            <input
+              className={controlClass}
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </Field>
+          <Field label="Password">
+            <input
+              className={controlClass}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </Field>
+          {error ? <p className="text-sm text-accent-strong">{error}</p> : null}
+          <button type="submit" className={buttonClass()} disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
       </div>
     </Pane>
   );
